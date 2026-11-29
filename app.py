@@ -140,6 +140,7 @@ PRESETS = {
 # ==============================================================================
 
 from control_engine import parse_coefficients, poly_to_latex, compute_closed_loop_tf, calculate_step_metrics, calculate_frequency_margins, dc_gain, root_locus_samples, nyquist_samples, simulate_saturated_pid
+from control_research import TF, filtered_pid, feedback, sampled_sensitivity
 
 def analyze_poles(poles: np.ndarray) -> List[Dict]:
     """Provides detailed mechanical & damping analysis for each pole in s-plane."""
@@ -1271,6 +1272,25 @@ def main():
         ki = 0.0
     if pid_mode in ['PI (Kd = 0)', 'P-Only']:
         kd = 0.0
+
+    # Independent proper-controller experiment; existing ideal-PID plots remain unchanged.
+    with st.expander("Filtered PID research / מחקר PID מסונן", expanded=False):
+        st.caption("Separate continuous-time model: filtered derivative on error, unity negative feedback. Unreduced characteristic roots; finite-grid sensitivity, not a robust stability certificate.")
+        tau_r = st.number_input("Derivative filter time constant (s)", min_value=0.001, max_value=2.0, value=0.05, step=0.005, key="research_tau")
+        try:
+            research = feedback(TF(num, den), filtered_pid(kp, ki, kd, tau_r))
+            st.write("Characteristic-root classification:", research.stability)
+            st.write("Unreduced characteristic roots:", [str(complex(p)) for p in research.poles])
+            omega_r = np.logspace(-3, 3, 601)
+            sr, tr = sampled_sensitivity(research, omega_r)
+            st.write("Sampled maximum |S| over 0.001–1000 rad/s:", float(np.max(sr)))
+            fig_r = go.Figure()
+            fig_r.add_scatter(x=omega_r, y=20*np.log10(np.maximum(sr,1e-15)), name="S")
+            fig_r.add_scatter(x=omega_r, y=20*np.log10(np.maximum(tr,1e-15)), name="T")
+            fig_r.update_layout(xaxis_type="log", xaxis_title="Frequency (rad/s)", yaxis_title="Magnitude (dB)")
+            st.plotly_chart(fig_r, key="research_sensitivity")
+        except (ValueError, ArithmeticError, np.linalg.LinAlgError) as exc:
+            st.warning(f"Filtered model unavailable: {exc}")
 
     # Compute Systems
     ol_sys = signal.TransferFunction(num, den)
