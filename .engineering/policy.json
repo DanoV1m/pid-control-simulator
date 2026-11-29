@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "heading": "## PID control simulator guidance",
+  "required_paths": [
+    "app.py",
+    "control_engine.py",
+    "requirements.txt",
+    "docs/VALIDATION.md",
+    ".github/workflows/control-tests.yml"
+  ]
+}
