@@ -95,3 +95,76 @@ def sampled_sensitivity(model, omega):
     if not np.all(np.isfinite(s)) or not np.all(np.isfinite(t)):
         raise ValueError('Nonfinite frequency response')
     return np.abs(s), np.abs(t)
+
+
+def _positive_roots(poly):
+    """Candidate positive real polynomial roots; numerical, not symbolic certification."""
+    p=np.trim_zeros(np.asarray(poly,dtype=float),'b')
+    if not p.size:
+        return None
+    if not np.all(np.isfinite(p)):
+        raise ValueError('Nonfinite crossover polynomial')
+    roots=np.polynomial.polynomial.polyroots(p/np.max(np.abs(p)))
+    candidates=sorted(float(r.real) for r in roots if r.real>0 and abs(r.imag)<=1e-6*r.real)
+    distinct=[]
+    for x in candidates:
+        if not distinct or abs(x-distinct[-1])>1e-5*max(x,distinct[-1]):
+            distinct.append(x)
+    return distinct
+
+def crossover_candidates(plant, controller):
+    """Positive finite crossover candidates from polynomials in omega squared.
+
+    Numerical roots and residual checks; ill-conditioned, repeated or nearly
+    coincident roots may be missed. DC, infinity and axis singularities excluded.
+    """
+    n=np.polymul(plant.num,controller.num)[::-1]
+    d=np.polymul(plant.den,controller.den)[::-1]
+    def reflected(a):
+        return a*(-1.)**np.arange(len(a))
+    gain=np.polynomial.polynomial.polysub(np.convolve(n,reflected(n)),np.convolve(d,reflected(d)))
+    phase=np.convolve(n,reflected(d))
+    gp=gain[::2]*(-1.)**np.arange(len(gain[::2]))
+    pp=phase[1::2]*(-1.)**np.arange(len(phase[1::2]))
+    gr,pr=_positive_roots(gp),_positive_roots(pp)
+    warnings=[]
+    if gr is None: warnings.append('Unity magnitude polynomial is identically zero; crossings not isolated.')
+    if pr is None: warnings.append('Imaginary part polynomial is identically zero; phase crossings not isolated.')
+    def response(x):
+        w=np.sqrt(x); den=np.polynomial.polynomial.polyval(1j*w,d)
+        scale=np.polynomial.polynomial.polyval(w,np.abs(d))
+        if not np.isfinite(scale) or abs(den)<=1e-10*scale:
+            return w,None
+        v=np.polynomial.polynomial.polyval(1j*w,n)/den
+        return w,v if np.isfinite(v) else None
+    gains=[]; phases=[]
+    for x in gr or []:
+        w,v=response(x)
+        if v is None or abs(abs(v)-1)>1e-5:
+            warnings.append('Rejected gain candidate: singular or excessive residual.')
+            continue
+        pm=(np.angle(v,deg=True)+360)%360-180
+        gains.append((float(w),float(pm)))
+    for x in pr or []:
+        w,v=response(x)
+        if v is None or abs(v.imag)>1e-5*abs(v) or v==0:
+            warnings.append('Rejected phase candidate: singular or excessive residual.')
+            continue
+        if v.real<0:
+            phases.append((float(w),float(-20*np.log10(abs(v)))))
+    return {'gain_crossings':gains,'phase_crossings':phases,'warnings':warnings}
+
+def gain_sweep(plant, controller, factors):
+    """Scale all controller coefficients together, not independent uncertainty."""
+    a=np.asarray(factors,dtype=float)
+    if a.ndim!=1 or not 1<=a.size<=1000 or not np.all(np.isfinite(a)) or np.any(a<0):
+        raise ValueError('Expected up to 1000 nonnegative finite gain factors')
+    results=[]
+    for k in a:
+        try:
+            model=feedback(plant,TF(controller.num*k,controller.den))
+            maximum=float(np.max(model.poles.real)) if model.poles.size else None
+            results.append({'factor':float(k),'rightmost_real':maximum,'classification':model.stability})
+        except (ValueError,ArithmeticError,np.linalg.LinAlgError):
+            results.append({'factor':float(k),'rightmost_real':None,'classification':'unavailable'})
+    return results

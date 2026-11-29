@@ -140,7 +140,7 @@ PRESETS = {
 # ==============================================================================
 
 from control_engine import parse_coefficients, poly_to_latex, compute_closed_loop_tf, calculate_step_metrics, calculate_frequency_margins, dc_gain, root_locus_samples, nyquist_samples, simulate_saturated_pid
-from control_research import TF, filtered_pid, feedback, sampled_sensitivity
+from control_research import TF, filtered_pid, feedback, sampled_sensitivity, crossover_candidates, gain_sweep
 
 def analyze_poles(poles: np.ndarray) -> List[Dict]:
     """Provides detailed mechanical & damping analysis for each pole in s-plane."""
@@ -1289,6 +1289,20 @@ def main():
             fig_r.add_scatter(x=omega_r, y=20*np.log10(np.maximum(tr,1e-15)), name="T")
             fig_r.update_layout(xaxis_type="log", xaxis_title="Frequency (rad/s)", yaxis_title="Magnitude (dB)")
             st.plotly_chart(fig_r, key="research_sensitivity")
+            g_r, c_r = TF(num, den), filtered_pid(kp, ki, kd, tau_r)
+            crossings = crossover_candidates(g_r, c_r)
+            st.caption("Numerical polynomial crossover candidates, not a full Nyquist verdict. DC, infinity and singular points excluded; repeated roots can be missed.")
+            st.write("Gain crossings (rad/s, phase margin deg):", crossings["gain_crossings"])
+            st.write("Phase crossings (rad/s, gain margin dB):", crossings["phase_crossings"])
+            for note in crossings["warnings"]:
+                st.info(note)
+            sweep = gain_sweep(g_r, c_r, np.linspace(0, 2, 41))
+            st.caption("Common controller gain scale; not an independent parameter robustness certificate.")
+            fig_k = go.Figure()
+            fig_k.add_scatter(x=[r["factor"] for r in sweep], y=[r["rightmost_real"] for r in sweep], name="Rightmost real pole")
+            fig_k.add_hline(y=0, line_dash="dash")
+            fig_k.update_layout(xaxis_title="Common gain scale", yaxis_title="Max Re(pole) (1/s)")
+            st.plotly_chart(fig_k, key="research_gain_sweep")
         except (ValueError, ArithmeticError, np.linalg.LinAlgError) as exc:
             st.warning(f"Filtered model unavailable: {exc}")
 
