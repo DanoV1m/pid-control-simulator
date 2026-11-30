@@ -53,4 +53,10 @@ class AppSmokeTests(unittest.TestCase):
         app.slider(key="tuning_ratio").set_value(2.0).run()
         app.slider(key="tuning_damping").set_value(0.5).run()
         self.assertFalse(app.exception,str(app.exception))
-        self.assertTrue(any("requires negative Kp" in str(e.value) for e in app.dataframe))
+        self.assertEqual(app.slider(key="tuning_ratio").value,2.0)
+        self.assertEqual(app.slider(key="tuning_damping").value,0.5)
+        frames=[e.value for e in app.dataframe if {"method","status"}.issubset(e.value.columns)]
+        self.assertEqual(len(frames),1)
+        status=frames[0].set_index("method").loc["Pole placement PI","status"]
+        self.assertEqual(status,"requires negative Kp")
+        self.assertTrue(any("Pole placement requires negative Kp" in e.value for e in app.info))

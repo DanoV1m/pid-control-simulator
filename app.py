@@ -1338,6 +1338,8 @@ def main():
             tt, tuning_rows, tuning_curves = compare_tuning(gain_t,time_t,time_t*ratio_t,damping_t,(kp,ki,kd),tau_r)
             st.caption(f"Unit reference step, common horizon {tt[-1]:.3g} s, sample spacing {tt[1]:.3g} s. Metrics are finite-grid estimates; no saturation or robustness certificate.")
             st.dataframe(pd.DataFrame(tuning_rows),hide_index=True)
+            if tuning_rows[2]['status'] == 'requires negative Kp':
+                st.info('Pole placement requires negative Kp for the selected target; excluded under the nonnegative gain constraint.')
             fig_t = go.Figure()
             fig_u = go.Figure()
             for name, (response, effort) in tuning_curves.items():
