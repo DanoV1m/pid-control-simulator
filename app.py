@@ -139,6 +139,7 @@ PRESETS = {
 # 2. CONTROL SYSTEMS MATHEMATICAL ENGINE
 # ==============================================================================
 
+from control_tuning import compare_tuning
 from control_engine import parse_coefficients, poly_to_latex, compute_closed_loop_tf, calculate_step_metrics, calculate_frequency_margins, dc_gain, root_locus_samples, nyquist_samples, simulate_saturated_pid
 from control_research import TF, filtered_pid, feedback, sampled_sensitivity, crossover_candidates, gain_sweep, nyquist_research, root_locus_research
 
@@ -1326,6 +1327,29 @@ def main():
             st.write("Unavailable sampled gains:", states.count("unavailable"))
         except (ValueError, ArithmeticError, np.linalg.LinAlgError) as exc:
             st.warning(f"Filtered model unavailable: {exc}")
+
+    with st.expander("Controller tuning laboratory / מעבדת כוונון בקרים", expanded=False):
+        st.caption("Controlled positive first-order plant K/(Ts+1), no delay. Manual filtered PID uses current gains; IMC PI and pole-placement PI use the independent model below. No automatic application to the main plant.")
+        gain_t = st.number_input("Plant DC gain K", min_value=0.1, max_value=10.0, value=1.0, step=0.1, key="tuning_gain")
+        time_t = st.number_input("Plant time constant T (s)", min_value=0.2, max_value=10.0, value=1.0, step=0.2, key="tuning_time")
+        ratio_t = st.slider("Design ratio lambda/T", min_value=0.2, max_value=2.0, value=0.8, step=0.1, key="tuning_ratio")
+        damping_t = st.slider("Pole placement damping ratio", min_value=0.5, max_value=2.0, value=1.0, step=0.1, key="tuning_damping")
+        try:
+            tt, tuning_rows, tuning_curves = compare_tuning(gain_t,time_t,time_t*ratio_t,damping_t,(kp,ki,kd),tau_r)
+            st.caption(f"Unit reference step, common horizon {tt[-1]:.3g} s, sample spacing {tt[1]:.3g} s. Metrics are finite-grid estimates; no saturation or robustness certificate.")
+            st.dataframe(pd.DataFrame(tuning_rows),hide_index=True)
+            fig_t = go.Figure()
+            fig_u = go.Figure()
+            for name, (response, effort) in tuning_curves.items():
+                fig_t.add_scatter(x=tt,y=response,name=name)
+                fig_u.add_scatter(x=tt,y=effort,name=name)
+            fig_t.add_hline(y=1,line_dash="dash")
+            fig_t.update_layout(xaxis_title="Time (s)",yaxis_title="Output")
+            fig_u.update_layout(xaxis_title="Time (s)",yaxis_title="Control effort")
+            st.plotly_chart(fig_t,key="tuning_response")
+            st.plotly_chart(fig_u,key="tuning_effort")
+        except (ValueError,ArithmeticError,np.linalg.LinAlgError) as exc:
+            st.warning(f"Tuning experiment unavailable: {exc}")
 
     # Compute Systems
     ol_sys = signal.TransferFunction(num, den)

@@ -44,3 +44,13 @@ class AppSmokeTests(unittest.TestCase):
             self.assertTrue(any('class="hero-container"' in s for s in payloads))
             self.assertFalse(any('<div' in e.value or '<svg' in e.value for e in app.markdown))
             self.assertEqual(len(app.tabs),7)
+
+    def test_tuning_lab_parameters(self):
+        app=AppTest.from_file(APP,default_timeout=60).run()
+        self.assertFalse(app.exception,str(app.exception))
+        app.number_input(key="tuning_gain").set_value(2.0).run()
+        self.assertFalse(app.exception,str(app.exception))
+        app.slider(key="tuning_ratio").set_value(2.0).run()
+        app.slider(key="tuning_damping").set_value(0.5).run()
+        self.assertFalse(app.exception,str(app.exception))
+        self.assertTrue(any("requires negative Kp" in str(e.value) for e in app.dataframe))
