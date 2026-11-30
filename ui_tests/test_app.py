@@ -60,3 +60,15 @@ class AppSmokeTests(unittest.TestCase):
         status=frames[0].set_index("method").loc["Pole placement PI","status"]
         self.assertEqual(status,"requires negative Kp")
         self.assertTrue(any("Pole placement requires negative Kp" in e.value for e in app.info))
+
+    def test_robustness_grid_controls(self):
+        app=AppTest.from_file(APP,default_timeout=60).run()
+        app.slider(key="robust_gain").set_value(0)
+        app.slider(key="robust_time").set_value(0)
+        app.checkbox(key="robust_run").set_value(True).run()
+        self.assertFalse(app.exception,str(app.exception))
+        frames=[e.value for e in app.dataframe if {"gain_factor","time_factor","classification"}.issubset(e.value.columns)]
+        self.assertEqual(len(frames),1)
+        self.assertEqual(len(frames[0]),1)
+        self.assertEqual(float(frames[0].iloc[0]["gain_factor"]),1.0)
+        self.assertEqual(float(frames[0].iloc[0]["time_factor"]),1.0)

@@ -140,6 +140,7 @@ PRESETS = {
 # ==============================================================================
 
 from control_tuning import compare_tuning
+from control_robustness import robustness_grid
 from control_engine import parse_coefficients, poly_to_latex, compute_closed_loop_tf, calculate_step_metrics, calculate_frequency_margins, dc_gain, root_locus_samples, nyquist_samples, simulate_saturated_pid
 from control_research import TF, filtered_pid, feedback, sampled_sensitivity, crossover_candidates, gain_sweep, nyquist_research, root_locus_research
 
@@ -1352,6 +1353,38 @@ def main():
             st.plotly_chart(fig_u,key="tuning_effort")
         except (ValueError,ArithmeticError,np.linalg.LinAlgError) as exc:
             st.warning(f"Tuning experiment unavailable: {exc}")
+
+    with st.expander("Sensitivity & robustness laboratory / מעבדת עמידות", expanded=False):
+        st.caption("Fixed current filtered controller. Independent plant gain and time-scale perturbations: Gvariant(s) = gain factor × Gnominal(time factor × s). A finite grid is not a robust stability certificate.")
+        gain_unc = st.slider("Plant gain variation (%)",0,80,20,key="robust_gain")
+        time_unc = st.slider("Plant time-scale variation (%)",0,80,20,key="robust_time")
+        horizon_unc = st.number_input("Response horizon (s)",min_value=0.1,max_value=200.0,value=20.0,key="robust_horizon")
+        if st.checkbox("Evaluate robustness grid",key="robust_run"):
+            try:
+                rt, rr, bounds, nominal = robustness_grid(TF(num,den),filtered_pid(kp,ki,kd,tau_r),
+                    gain_unc,time_unc,points=5,horizon=horizon_unc)
+                frame_r = pd.DataFrame(rr)
+                st.write("Sampled classifications:",frame_r["classification"].value_counts().to_dict())
+                st.caption("Only stable cases with available metrics contribute to the response envelope. Sampled peak |S| over 0.001–1000 rad/s; finite-horizon errors and effort, not continuous extrema.")
+                st.dataframe(frame_r,hide_index=True)
+                pole_map=frame_r.pivot(index="time_factor",columns="gain_factor",values="rightmost_real")
+                if pole_map.notna().any().any():
+                    fig_p=go.Figure(go.Heatmap(x=pole_map.columns.tolist(),y=pole_map.index.tolist(),
+                        z=pole_map.to_numpy(dtype=float),colorscale="RdBu_r",zmid=0,colorbar=dict(title="Max Re(pole)")))
+                    fig_p.update_layout(xaxis_title="Gain factor",yaxis_title="Time-scale factor")
+                    st.plotly_chart(fig_p,key="robust_pole_map")
+                if bounds is not None:
+                    fig_b=go.Figure()
+                    fig_b.add_scatter(x=rt,y=bounds[0],name="Minimum stable sampled response")
+                    fig_b.add_scatter(x=rt,y=bounds[1],name="Maximum stable sampled response",fill="tonexty")
+                    if nominal is not None:fig_b.add_scatter(x=rt,y=nominal,name="Nominal")
+                    fig_b.add_hline(y=1,line_dash="dash")
+                    fig_b.update_layout(xaxis_title="Time (s)",yaxis_title="Unit-step output")
+                    st.plotly_chart(fig_b,key="robust_response")
+                else:
+                    st.info("No stable sampled scenario with available response metrics.")
+            except (ValueError,ArithmeticError,np.linalg.LinAlgError) as exc:
+                st.warning(f"Robustness experiment unavailable: {exc}")
 
     # Compute Systems
     ol_sys = signal.TransferFunction(num, den)
