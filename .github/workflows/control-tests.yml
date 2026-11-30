@@ -45,7 +45,7 @@ jobs:
       - name: Numerical engine coverage (separate from timing run)
         run: |
           python -m pip install --only-binary=:all: --no-deps coverage==7.14.2
-          python -m coverage run --branch --source=control_engine,control_research,control_robustness,control_tuning -m unittest discover -s tests -q
+          python -m coverage run --branch --source=control_engine,control_research,control_robustness,control_tuning,control_digital -m unittest discover -s tests -q
           python -m coverage report -m
           python -m coverage json -o /tmp/control-coverage.json
           python - <<'PY'

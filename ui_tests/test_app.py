@@ -72,3 +72,17 @@ class AppSmokeTests(unittest.TestCase):
         self.assertEqual(len(frames[0]),1)
         self.assertEqual(float(frames[0].iloc[0]["gain_factor"]),1.0)
         self.assertEqual(float(frames[0].iloc[0]["time_factor"]),1.0)
+
+    def test_digital_lab(self):
+        app=AppTest.from_file(APP,default_timeout=60).run()
+        app.selectbox(key="digital_trials").set_value(8)
+        app.slider(key="digital_uncertainty").set_value(0)
+        app.slider(key="digital_dist").set_value(.5)
+        app.slider(key="digital_noise").set_value(0.)
+        app.checkbox(key="digital_run").set_value(True).run()
+        self.assertFalse(app.exception,str(app.exception))
+        frames=[e.value for e in app.dataframe if "digital_gain_factor" in e.value.columns]
+        self.assertEqual(len(frames),1)
+        self.assertEqual(len(frames[0]),8)
+        self.assertTrue((frames[0]["digital_gain_factor"]==1).all())
+        self.assertTrue((frames[0]["IAE"]>=0).all())

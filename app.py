@@ -141,6 +141,8 @@ PRESETS = {
 
 from control_tuning import compare_tuning
 from control_robustness import robustness_grid
+from control_digital import digital_pid, monte_carlo_pid
+from time import perf_counter
 from control_engine import parse_coefficients, poly_to_latex, compute_closed_loop_tf, calculate_step_metrics, calculate_frequency_margins, dc_gain, root_locus_samples, nyquist_samples, simulate_saturated_pid
 from control_research import TF, filtered_pid, feedback, sampled_sensitivity, crossover_candidates, gain_sweep, nyquist_research, root_locus_research
 
@@ -1353,6 +1355,44 @@ def main():
             st.plotly_chart(fig_u,key="tuning_effort")
         except (ValueError,ArithmeticError,np.linalg.LinAlgError) as exc:
             st.warning(f"Tuning experiment unavailable: {exc}")
+
+    with st.expander("Digital PID and Monte Carlo / מעבדת בקרה דיגיטלית", expanded=False):
+        st.caption("Independent first-order plant K/(tau*s+1); not the arbitrary plant above. Uses current PID gains; unit reference. Empirical finite-horizon trials, not a stability certificate.")
+        dc1, dc2, dc3 = st.columns(3)
+        dg = dc1.number_input("Digital plant gain", .1, 10., 1., key="digital_gain")
+        dtau = dc2.number_input("Digital plant tau (s)", .1, 10., 1., key="digital_tau")
+        ds = dc3.selectbox("Sample interval (s)", [.01,.02,.05,.1], index=1, key="digital_dt")
+        dd = dc1.slider("Input disturbance step", -2., 2., 0., key="digital_dist")
+        dn = dc2.slider("Measurement noise std", 0., .5, .02, key="digital_noise")
+        du = dc3.slider("Plant uncertainty (%)", 0, 80, 20, key="digital_uncertainty")
+        dr = dc1.selectbox("Monte Carlo trials", [8,16,32,64], index=1, key="digital_trials")
+        dl = dc2.number_input("Digital actuator limit", .1, 20., 2., key="digital_limit")
+        if st.checkbox("Run digital experiment", key="digital_run"):
+            try:
+                duration=5.
+                ns=int(np.floor(duration/ds))+1
+                disturbance=np.zeros(ns); disturbance[ns//2:]=dd
+                noise=np.random.default_rng(17).normal(0,dn,ns)
+                start=perf_counter()
+                result=digital_pid(kp,ki,kd,gain=dg,tau=dtau,dt=ds,duration=duration,limit=dl,disturbance=disturbance,noise=noise)
+                trials=monte_carlo_pid(kp,ki,kd,gain=dg,tau=dtau,dt=ds,duration=duration,limit=dl,uncertainty=du/100,noise_std=dn,disturbance_step=dd,trials=dr,seed=17)
+                elapsed=perf_counter()-start
+                fig=go.Figure()
+                fig.add_scatter(x=result.time,y=result.output,name="True output")
+                fig.add_scatter(x=result.time,y=result.measured,name="Measured output")
+                fig.add_scatter(x=result.time,y=np.ones(ns),name="Reference")
+                fig.update_layout(xaxis_title="Time (s)",yaxis_title="Output")
+                st.plotly_chart(fig,use_container_width=True,key="digital_response")
+                control=go.Figure()
+                control.add_scatter(x=result.time,y=result.control,name="Actuator")
+                control.add_scatter(x=result.time,y=disturbance,name="Disturbance")
+                control.update_layout(xaxis_title="Time (s)")
+                st.plotly_chart(control,use_container_width=True,key="digital_effort")
+                frame=pd.DataFrame(trials,columns=["digital_gain_factor","digital_time_factor","IAE","RMS control","Final error"])
+                st.dataframe(frame,hide_index=True)
+                st.caption(f"Seed 17 | {dr} trials | elapsed {elapsed:.3f} s | median IAE {frame['IAE'].median():.4g}")
+            except (ValueError,ArithmeticError) as exc:
+                st.warning(f"Digital experiment unavailable: {exc}")
 
     with st.expander("Sensitivity & robustness laboratory / מעבדת עמידות", expanded=False):
         st.caption("Fixed current filtered controller. Independent plant gain and time-scale perturbations: Gvariant(s) = gain factor × Gnominal(time factor × s). A finite grid is not a robust stability certificate.")

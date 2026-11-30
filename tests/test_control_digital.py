@@ -50,3 +50,16 @@ class DigitalResearchTests(unittest.TestCase):
             with self.assertRaises(ValueError):digital_pid(1,0,0,**kw)
         for kw in [dict(seed=-1),dict(trials=129),dict(uncertainty=.9),dict(trials=128,dt=.001,duration=10)]:
             with self.assertRaises(ValueError):monte_carlo_pid(1,0,0,**kw)
+
+    def test_bounded_benchmark(self):
+        from time import perf_counter
+        from statistics import median
+        kw=dict(trials=32,seed=17,noise_std=.02,disturbance_step=.2)
+        ref=monte_carlo_pid(1,.5,.1,**kw)
+        times=[]
+        for _ in range(3):
+            start=perf_counter()
+            result=monte_carlo_pid(1,.5,.1,**kw)
+            times.append((perf_counter()-start)*1000)
+            np.testing.assert_array_equal(ref,result)
+        print(f"V8 Monte Carlo median_ms={median(times):.3f} trials=32 repeats=3")
