@@ -140,7 +140,7 @@ PRESETS = {
 # ==============================================================================
 
 from control_engine import parse_coefficients, poly_to_latex, compute_closed_loop_tf, calculate_step_metrics, calculate_frequency_margins, dc_gain, root_locus_samples, nyquist_samples, simulate_saturated_pid
-from control_research import TF, filtered_pid, feedback, sampled_sensitivity, crossover_candidates, gain_sweep, nyquist_research
+from control_research import TF, filtered_pid, feedback, sampled_sensitivity, crossover_candidates, gain_sweep, nyquist_research, root_locus_research
 
 def analyze_poles(poles: np.ndarray) -> List[Dict]:
     """Provides detailed mechanical & damping analysis for each pole in s-plane."""
@@ -1310,6 +1310,20 @@ def main():
                 st.write("CCW winding, open RHP poles, closed RHP poles:", nyq["winding"], nyq["open_rhp"], nyq["closed_rhp"])
             else:
                 st.info(nyq["reason"])
+            st.markdown("**Filtered controller root locus**")
+            st.caption("Common gain multiplier from 0 to 10; curves connect sampled roots by minimum-distance assignment. Repeated roots have ambiguous branch identities; singular gains are omitted, not interpolated.")
+            ks, loci, states = root_locus_research(g_r, c_r, np.linspace(0, 10, 101))
+            fig_locus = go.Figure()
+            for b in range(loci.shape[1]):
+                fig_locus.add_scatter(x=loci[:,b].real, y=loci[:,b].imag, mode="lines+markers",
+                    marker=dict(size=4), name=f"Branch {b+1}", customdata=ks,
+                    hovertemplate="Re=%{x:.4g}<br>Im=%{y:.4g}<br>k=%{customdata:.3g}<extra></extra>",
+                    connectgaps=False)
+            fig_locus.add_vline(x=0,line_dash="dash")
+            fig_locus.update_layout(xaxis_title="Real (1/s)",yaxis_title="Imaginary (1/s)")
+            fig_locus.update_yaxes(scaleanchor="x",scaleratio=1)
+            st.plotly_chart(fig_locus,key="research_root_locus")
+            st.write("Unavailable sampled gains:", states.count("unavailable"))
         except (ValueError, ArithmeticError, np.linalg.LinAlgError) as exc:
             st.warning(f"Filtered model unavailable: {exc}")
 

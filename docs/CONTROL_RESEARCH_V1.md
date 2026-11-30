@@ -13,3 +13,6 @@ Run 46305653895 verified the V1 commit on Python 3.11/3.14 (28 numerical, 3 UI p
 
 ## V3 — Nyquist research diagnostic
 V2 run 46306306578 passed both Python versions (35 numerical, 3 UI each, 1 Chromium). The new finite CCW RHP contour compares winding of 1+L at two sampling resolutions against Z-P from unreduced polynomial roots. Axis/near-axis roots, large scales, near-critical points and inconsistent counts are indeterminate. No indentation, formal certification or exact numerical winding for arbitrary rational systems is claimed. Seven regression cases include stabilized unstable plants, unstable closed loops and integrators. Current revision requires fresh CI.
+
+## V4 — filtered-controller root locus
+V3 commit 25126c5 passed run 46385568112: 42 numerical tests and 3 UI checks per Python version, plus Chromium. V4 samples unreduced Dg*Dc+k*Ng*Nc at 101 gains from 0 to 10. Minimum-distance assignment is a visualization aid, not analytic branch continuation; repeated roots and between-sample singularities can be missed. Unavailable sampled gains produce NaN gaps. Seven regression methods cover analytic first/second order, polynomial residual, singular gap, static systems, hidden modes and invalid inputs. Fresh CI required.

@@ -218,3 +218,39 @@ def nyquist_research(plant, controller):
         return unavailable('Refinement or argument-principle cross-check disagrees')
     return dict(status='consistent',reason='Two sampled contours agree with polynomial counts',
                 winding=windings[1],open_rhp=P,closed_rhp=Z,radius=radius)
+
+
+def root_locus_research(plant, controller, factors):
+    """Sample Dg*Dc + k*Ng*Nc, with nearest-neighbor assignment across rows.
+
+    NaN rows break curves at unavailable/singular gains. Branch identities
+    near repeated roots are not unique; lines are only visual guides.
+    """
+    from scipy.optimize import linear_sum_assignment
+    k=np.asarray(factors,dtype=float)
+    if k.ndim!=1 or not 1<=k.size<=1000 or not np.all(np.isfinite(k)) or np.any(k<0) or np.any(np.diff(k)<=0):
+        raise ValueError('Expected strictly increasing nonnegative finite gains (max 1000)')
+    degree=len(plant.den)+len(controller.den)-2
+    poles=np.full((len(k),degree),complex(np.nan,np.nan))
+    status=[]
+    previous=None
+    for i,gain in enumerate(k):
+        try:
+            m=feedback(plant,TF(controller.num*gain,controller.den))
+            current=m.poles
+            if current.size!=degree:
+                raise ValueError('Unexpected polynomial degree')
+            if degree:
+                if previous is None:
+                    current=np.sort_complex(current)
+                else:
+                    cost=np.abs(previous[:,None]-current[None,:])
+                    rows,cols=linear_sum_assignment(cost)
+                    current=current[cols[np.argsort(rows)]]
+                poles[i]=current
+            previous=current
+            status.append(m.stability)
+        except (ValueError,ArithmeticError,np.linalg.LinAlgError):
+            status.append('unavailable')
+            previous=None
+    return k,poles,status
