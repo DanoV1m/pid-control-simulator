@@ -29,7 +29,7 @@ def robustness_grid(plant,controller,gain_pct,time_pct,points=5,horizon=20.):
         return np.linspace(1-p/100,1+p/100,points) if p else np.array([1.])
     gs,ts=factors(gain_pct),factors(time_pct)
     t=np.linspace(0,horizon,401);w=np.logspace(-3,3,301)
-    rows=[];responses=[];nominal=None
+    rows=[];envelope=None;nominal=None
     for tf in ts:
         for gf in gs:
             row=dict(gain_factor=float(gf),time_factor=float(tf),classification='unavailable',
@@ -47,15 +47,15 @@ def robustness_grid(plant,controller,gain_pct,time_pct,points=5,horizon=20.):
                             raise ValueError('Nonfinite response')
                         row.update(peak_sampled_S=float(max(s)),final_error=float(abs(1-y[-1])),
                                    peak_abs_u=float(max(abs(u))),metrics='sampled')
-                        responses.append(y)
+                        if envelope is None:
+                            envelope=(y.copy(),y.copy())
+                        else:
+                            np.minimum(envelope[0],y,out=envelope[0])
+                            np.maximum(envelope[1],y,out=envelope[1])
                         if abs(gf-1)<1e-12 and abs(tf-1)<1e-12:nominal=y
                     except (ValueError,ArithmeticError,np.linalg.LinAlgError):
                         row['metrics']='unavailable'
             except (ValueError,ArithmeticError,np.linalg.LinAlgError):
                 pass
             rows.append(row)
-    envelope=None
-    if responses:
-        stack=np.stack(responses)
-        envelope=(np.min(stack,axis=0),np.max(stack,axis=0))
     return t,rows,envelope,nominal

@@ -24,10 +24,13 @@ class TF:
         n, d = _poly(self.num, 'numerator'), _poly(self.den, 'denominator')
         if not np.any(d) or len(n) > len(d):
             raise ValueError('Expected proper transfer function with nonzero denominator')
-        with np.errstate(over='ignore', invalid='ignore', divide='ignore'):
+        original_n, original_d = n, d
+        with np.errstate(over='ignore', invalid='ignore', divide='ignore', under='ignore'):
             n, d = n/d[0], d/d[0]
         if not np.all(np.isfinite(n)) or not np.all(np.isfinite(d)):
             raise ValueError('Normalization exceeds floating-point range')
+        if np.any((original_n != 0) & (n == 0)) or np.any((original_d != 0) & (d == 0)):
+            raise ValueError('Normalization underflows nonzero coefficient')
         n.setflags(write=False); d.setflags(write=False)
         object.__setattr__(self, 'num', n); object.__setattr__(self, 'den', d)
 
