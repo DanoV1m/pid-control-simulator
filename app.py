@@ -140,7 +140,7 @@ PRESETS = {
 # ==============================================================================
 
 from control_engine import parse_coefficients, poly_to_latex, compute_closed_loop_tf, calculate_step_metrics, calculate_frequency_margins, dc_gain, root_locus_samples, nyquist_samples, simulate_saturated_pid
-from control_research import TF, filtered_pid, feedback, sampled_sensitivity, crossover_candidates, gain_sweep
+from control_research import TF, filtered_pid, feedback, sampled_sensitivity, crossover_candidates, gain_sweep, nyquist_research
 
 def analyze_poles(poles: np.ndarray) -> List[Dict]:
     """Provides detailed mechanical & damping analysis for each pole in s-plane."""
@@ -1303,6 +1303,13 @@ def main():
             fig_k.add_hline(y=0, line_dash="dash")
             fig_k.update_layout(xaxis_title="Common gain scale", yaxis_title="Max Re(pole) (1/s)")
             st.plotly_chart(fig_k, key="research_gain_sweep")
+            st.markdown("**Nyquist contour diagnostic**")
+            st.caption("Counterclockwise right-half-plane contour: winding = Z − P. Two finite sampling resolutions are compared with unreduced polynomial root counts. Axis roots require indentation and are deliberately indeterminate.")
+            nyq = nyquist_research(g_r, c_r)
+            if nyq["status"] == "consistent":
+                st.write("CCW winding, open RHP poles, closed RHP poles:", nyq["winding"], nyq["open_rhp"], nyq["closed_rhp"])
+            else:
+                st.info(nyq["reason"])
         except (ValueError, ArithmeticError, np.linalg.LinAlgError) as exc:
             st.warning(f"Filtered model unavailable: {exc}")
 

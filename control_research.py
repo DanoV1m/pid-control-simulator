@@ -168,3 +168,53 @@ def gain_sweep(plant, controller, factors):
         except (ValueError,ArithmeticError,np.linalg.LinAlgError):
             results.append({'factor':float(k),'rightmost_real':None,'classification':'unavailable'})
     return results
+
+
+def nyquist_research(plant, controller):
+    """Numerical CCW winding of 1+L on a finite right-half-plane contour.
+
+    No axis indentation: axis or near-axis roots return indeterminate.
+    Cross-checks the argument principle against unreduced polynomial roots.
+    Finite sampling and numerical roots are not a formal stability proof.
+    """
+    model=feedback(plant,controller)
+    d=np.polymul(plant.den,controller.den)
+    n=np.polymul(plant.num,controller.num)
+    p=np.roots(d)
+    z=model.poles
+    roots=np.concatenate((p,z))
+    def unavailable(reason):
+        return dict(status='indeterminate',reason=reason,winding=None,
+                    open_rhp=None,closed_rhp=None)
+    if not np.all(np.isfinite(roots)):
+        return unavailable('Nonfinite polynomial roots')
+    if np.any(np.abs(roots.real)<=1e-8*np.maximum(1,np.abs(roots))):
+        return unavailable('Axis or near-axis root: indented contour not implemented')
+    radius=4*max(1.,float(np.max(np.abs(roots))) if roots.size else 1.)
+    if radius>1e8 or (roots.size and np.min(np.abs(roots))<1e-8):
+        return unavailable('Root scale outside diagnostic range')
+    low=min(radius/1000,float(np.min(np.abs(roots)))/100 if roots.size else radius/1000)
+    P=int(np.sum(p.real>0)); Z=int(np.sum(z.real>0))
+    windings=[]
+    for count in (1024,2048):
+        w=np.geomspace(low,radius,count)
+        axis=1j*np.concatenate((w[::-1],[0.],-w))
+        arc=radius*np.exp(1j*np.linspace(-np.pi/2,np.pi/2,count+1))
+        contour=np.concatenate((axis,arc[1:]))
+        contour[-1]=contour[0]
+        with np.errstate(over='ignore',invalid='ignore',divide='ignore'):
+            den=np.polyval(d,contour)
+            scale=np.polyval(np.abs(d),np.abs(contour))
+            F=1+np.polyval(n,contour)/den
+        if not np.all(np.isfinite(F)) or np.any(np.abs(den)<=1e-12*scale) or np.min(np.abs(F))<1e-8:
+            return unavailable('Contour evaluation singular or near critical point')
+        phase=np.angle(F)
+        steps=np.angle(np.exp(1j*np.diff(phase)))
+        total=float(np.sum(steps)/(2*np.pi))
+        if np.max(np.abs(steps))>np.pi/3 or abs(total-round(total))>1e-6:
+            return unavailable('Insufficient phase resolution on sampled contour')
+        windings.append(int(round(total)))
+    if windings[0]!=windings[1] or windings[1]!=Z-P:
+        return unavailable('Refinement or argument-principle cross-check disagrees')
+    return dict(status='consistent',reason='Two sampled contours agree with polynomial counts',
+                winding=windings[1],open_rhp=P,closed_rhp=Z,radius=radius)

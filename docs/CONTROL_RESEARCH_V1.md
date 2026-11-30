@@ -10,3 +10,6 @@ Safety: owner reviewed Streamlit branch assignments, Vercel/Netlify/CircleCI das
 
 ## V2 research expansion
 Run 46305653895 verified the V1 commit on Python 3.11/3.14 (28 numerical, 3 UI per version and 1 Chromium test). New polynomial candidate calculation uses N(s)N(-s)-D(s)D(-s) at s=jw and the odd terms of N(s)D(-s) to find positive finite gain/phase crossovers outside the old sampled grid. Residual checks reject singular and inaccurate candidates; repeated/ill-conditioned roots, DC and infinity remain limitations. A common gain-scale sweep retains unreduced characteristic roots and identifies near-axis cases. It is not full Nyquist winding or independent uncertainty analysis. Seven new regressions require fresh CI.
+
+## V3 — Nyquist research diagnostic
+V2 run 46306306578 passed both Python versions (35 numerical, 3 UI each, 1 Chromium). The new finite CCW RHP contour compares winding of 1+L at two sampling resolutions against Z-P from unreduced polynomial roots. Axis/near-axis roots, large scales, near-critical points and inconsistent counts are indeterminate. No indentation, formal certification or exact numerical winding for arbitrary rational systems is claimed. Seven regression cases include stabilized unstable plants, unstable closed loops and integrators. Current revision requires fresh CI.
