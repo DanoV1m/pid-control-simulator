@@ -63,6 +63,14 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
+## Offline browser lab: P versus PI
+
+[Open `pid-step-lab.html`](docs/assets/pid-step-lab.html), select **Download raw file**, then open the downloaded file in a browser. No account, Python install, or internet connection is required.
+
+Move the proportional and integral gain sliders to compare two controllers on the same ideal plant, `G(s) = 1/(s + 1)`. The P-only curve uses the same proportional gain and no integral gain. **Use README gains** sets Kp = 1 and Ki = 0.75: P converges to 0.50 while PI approaches the unit setpoint. At Ki = 0 the traces overlap.
+
+This lab covers one modeled plant and a unit step. It does not reproduce the Streamlit workbench, derivative action, actuator limits, or physical hardware.
+
 ---
 
 **Author:** Idan Vimenetz — B.Sc. Student in Electrical & Electronics Engineering
