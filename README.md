@@ -1,8 +1,4 @@
-&lt;div align=&quot;center&quot;&gt;
-
 # Precision Control Systems & PID Simulator
-
-**Real-time LTI control systems analysis, PID auto-tuning, and actuator saturation lab — built with Python, SciPy & Streamlit.**
 
 [CI](https://www.google.com/search?q=https://github.com/DanoV1m/pid-control-simulator/actions/workflows/control-tests.yml)
 [](https://www.python.org/)
@@ -10,9 +6,9 @@
 [Streamlit](https://www.google.com/search?q=https://idan-pid-simulator.streamlit.app/)
 [License: MIT](https://www.google.com/search?q=LICENSE)
 
-[Launch Live Simulator](https://www.google.com/search?q=https://idan-pid-simulator.streamlit.app/) · [Validation \& Scope](https://www.google.com/search?q=docs/VALIDATION.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
+Real-time LTI control systems analysis, PID auto-tuning, and actuator saturation lab — built with Python, SciPy & Streamlit.
 
-&lt;/div&gt;
+**[Launch Live Simulator](https://www.google.com/search?q=https://idan-pid-simulator.streamlit.app/)** · [Validation \& Scope](https://www.google.com/search?q=docs/VALIDATION.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
 
 ---
 
@@ -32,7 +28,7 @@
 ## Closed-Loop Architecture
 
 ```mermaid
-%%{init: {'theme': 'base', 'themeVariables': { 'primaryColor': '#111827', 'primaryTextColor': '#F8FAFC', 'primaryBorderColor': '#00D2FF', 'lineColor': '#38BDF8', 'secondaryColor': '#0F172A', 'tertiaryColor': '#1E293B'}}}%%
+%%{init: {'theme': 'dark'}}%%
 graph LR
     R["r(t) Reference"] --> Sum((+ / -))
     Sum -->|"e(t)"| C["PID C(s)"]
@@ -41,8 +37,7 @@ graph LR
     Y -->|"-1 Unity Feedback"| Sum
 ```
 
-&lt;details&gt;
-&lt;summary&gt;&lt;strong&gt;Mathematical Formulation &amp; Repository Structure&lt;/strong&gt;&lt;/summary&gt;
+### Mathematical Formulation
 
 * **Plant Transfer Function:**
   $$G(s) = \frac{N(s)}{D(s)} = \frac{b_m s^m + \dots + b_1 s + b_0}{a_n s^n + \dots + a_1 s + a_0} \quad (m \le n)$$
@@ -50,6 +45,10 @@ graph LR
   $$C(s) = K_p + \frac{K_i}{s} + \frac{K_d s}{\tau_f s + 1}$$
 * **Closed-Loop Transfer Function:**
   $$T(s) = \frac{Y(s)}{R(s)} = \frac{C(s)G(s)}{1 + C(s)G(s)}$$
+
+---
+
+## Repository Structure
 
 ```text
 pid-control-simulator/
@@ -60,8 +59,6 @@ pid-control-simulator/
 ├── SECURITY.md             # Security policy & input bounds
 └── CONTRIBUTING.md         # Local setup & CI quality gates
 ```
-
-&lt;/details&gt;
 
 ---
 
@@ -74,8 +71,7 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-&lt;details&gt;
-&lt;summary&gt;&lt;strong&gt;Running Tests &amp; Quality Checks&lt;/strong&gt;&lt;/summary&gt;
+### Running Tests & Quality Checks
 
 ```bash
 python -m unittest discover -s tests/unit -v
@@ -83,10 +79,6 @@ python -m unittest discover -s tests/ui -v
 ruff check --select E4,E7,E9,F app.py pid_simulator tests
 ```
 
-&lt;/details&gt;
-
 ---
 
-&lt;div align=&quot;center&quot;&gt;
-&lt;sub&gt;Built by &lt;strong&gt;Idan Vimenetz&lt;/strong&gt; — B.Sc. Student in Electrical &amp; Electronics Engineering&lt;/sub&gt;
-&lt;/div&gt;
+**Author:** Idan Vimenetz — B.Sc. Student in Electrical & Electronics Engineering
