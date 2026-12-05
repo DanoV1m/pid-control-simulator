@@ -2,8 +2,8 @@ from typing import Dict, Optional
 import numpy as np
 import streamlit as st
 
-from control_engine import poly_to_latex
-from i18n import TRANSLATIONS
+from pid_simulator.engine import poly_to_latex
+from pid_simulator.i18n import TRANSLATIONS
 
 
 def render_hero(t_dict: Dict[str, str]) -> None:

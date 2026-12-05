@@ -1,7 +1,7 @@
 import unittest
 import numpy as np
 from scipy import signal
-from control_engine import calculate_frequency_margins
+from pid_simulator.engine import calculate_frequency_margins
 
 
 class MarginsTest(unittest.TestCase):

@@ -4,8 +4,8 @@ import pandas as pd
 import streamlit as st
 from scipy import signal
 
-from components import render_glass_metric_cards, render_hero, render_math_cards
-from control_engine import (
+from pid_simulator.components import render_glass_metric_cards, render_hero, render_math_cards
+from pid_simulator.engine import (
     analyze_poles,
     calculate_frequency_margins,
     calculate_step_metrics,
@@ -18,8 +18,8 @@ from control_engine import (
     root_locus_samples,
     simulate_saturated_pid,
 )
-from i18n import PRESETS, TRANSLATIONS
-from plots import (
+from pid_simulator.i18n import PRESETS, TRANSLATIONS
+from pid_simulator.plots import (
     create_bode_figure,
     create_nyquist_figure,
     create_pole_zero_figure,
@@ -27,7 +27,7 @@ from plots import (
     create_saturation_figures,
     create_step_response_figure,
 )
-from styles import CUSTOM_CSS, RTL_CSS, render_block_diagram_svg
+from pid_simulator.styles import CUSTOM_CSS, RTL_CSS, render_block_diagram_svg
 
 
 @st.cache_data(show_spinner=False)

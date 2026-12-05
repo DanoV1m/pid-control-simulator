@@ -6,7 +6,7 @@ import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 from scipy import signal
 
-from i18n import TRANSLATIONS
+from pid_simulator.i18n import TRANSLATIONS
 
 
 def apply_cyber_theme(

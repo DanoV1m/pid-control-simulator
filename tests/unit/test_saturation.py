@@ -1,6 +1,6 @@
 import unittest
 import numpy as np
-from control_engine import simulate_saturated_pid
+from pid_simulator.engine import simulate_saturated_pid
 
 class SaturationTests(unittest.TestCase):
     def test_exact_first_step(self):

@@ -1,6 +1,6 @@
 import unittest
 import numpy as np
-from control_engine import root_locus_samples, nyquist_samples
+from pid_simulator.engine import root_locus_samples, nyquist_samples
 
 class FrequencyTests(unittest.TestCase):
     def test_first_order_locus(self):

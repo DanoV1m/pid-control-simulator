@@ -1,7 +1,7 @@
 import unittest
 import numpy as np
 from scipy import signal
-from control_engine import (
+from pid_simulator.engine import (
     analyze_poles,
     calculate_step_metrics,
     compute_closed_loop_tf,

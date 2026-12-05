@@ -3,10 +3,11 @@ import base64
 import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
-
-APP = str(Path(__file__).resolve().parents[1] / "app.py")
 from streamlit.testing.v1 import AppTest
-from i18n import TRANSLATIONS
+
+from pid_simulator.i18n import TRANSLATIONS
+
+APP = str(Path(__file__).resolve().parents[2] / "app.py")
 
 
 class AppSmokeTests(unittest.TestCase):
