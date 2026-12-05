@@ -1,14 +1,18 @@
+<div align="center">
+
 # Precision Control Systems & PID Simulator
 
-[CI](https://www.google.com/search?q=https://github.com/DanoV1m/pid-control-simulator/actions/workflows/control-tests.yml)
-[](https://www.python.org/)
-[](https://scipy.org/)
-[Streamlit](https://www.google.com/search?q=https://idan-pid-simulator.streamlit.app/)
-[License: MIT](https://www.google.com/search?q=LICENSE)
+**Real-time LTI control systems analysis, PID auto-tuning, and actuator saturation lab — built with Python, SciPy & Streamlit.**
 
-Real-time LTI control systems analysis, PID auto-tuning, and actuator saturation lab — built with Python, SciPy & Streamlit.
+[![CI](https://github.com/DanoV1m/pid-control-simulator/actions/workflows/control-tests.yml/badge.svg)](https://github.com/DanoV1m/pid-control-simulator/actions/workflows/control-tests.yml)
+[![Python](https://img.shields.io/badge/Python-3.11%20%7C%203.14-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![SciPy](https://img.shields.io/badge/SciPy-Control%20Engine-8CAAE6?logo=scipy&logoColor=white)](https://scipy.org/)
+[![Streamlit](https://img.shields.io/badge/Live%20App-Streamlit-00D2FF?logo=streamlit&logoColor=white)](https://idan-pid-simulator.streamlit.app/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-10B981.svg)](LICENSE)
 
-**[Launch Live Simulator](https://www.google.com/search?q=https://idan-pid-simulator.streamlit.app/)** · [Validation \& Scope](https://www.google.com/search?q=docs/VALIDATION.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
+[Launch Live Simulator](https://idan-pid-simulator.streamlit.app/) · [Validation & Scope](docs/VALIDATION.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
+
+</div>
 
 ---
 
@@ -28,7 +32,7 @@ Real-time LTI control systems analysis, PID auto-tuning, and actuator saturation
 ## Closed-Loop Architecture
 
 ```mermaid
-%%{init: {'theme': 'dark'}}%%
+%%{init: {'theme': 'base', 'themeVariables': { 'primaryColor': '#111827', 'primaryTextColor': '#F8FAFC', 'primaryBorderColor': '#00D2FF', 'lineColor': '#38BDF8', 'secondaryColor': '#0F172A', 'tertiaryColor': '#1E293B'}}}%%
 graph LR
     R["r(t) Reference"] --> Sum((+ / -))
     Sum -->|"e(t)"| C["PID C(s)"]
@@ -37,7 +41,8 @@ graph LR
     Y -->|"-1 Unity Feedback"| Sum
 ```
 
-### Mathematical Formulation
+<details>
+<summary><strong>Mathematical Formulation & Repository Structure</strong></summary>
 
 * **Plant Transfer Function:**
   $$G(s) = \frac{N(s)}{D(s)} = \frac{b_m s^m + \dots + b_1 s + b_0}{a_n s^n + \dots + a_1 s + a_0} \quad (m \le n)$$
@@ -45,10 +50,6 @@ graph LR
   $$C(s) = K_p + \frac{K_i}{s} + \frac{K_d s}{\tau_f s + 1}$$
 * **Closed-Loop Transfer Function:**
   $$T(s) = \frac{Y(s)}{R(s)} = \frac{C(s)G(s)}{1 + C(s)G(s)}$$
-
----
-
-## Repository Structure
 
 ```text
 pid-control-simulator/
@@ -59,6 +60,8 @@ pid-control-simulator/
 ├── SECURITY.md             # Security policy & input bounds
 └── CONTRIBUTING.md         # Local setup & CI quality gates
 ```
+
+</details>
 
 ---
 
@@ -71,7 +74,8 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-### Running Tests & Quality Checks
+<details>
+<summary><strong>Running Tests & Quality Checks</strong></summary>
 
 ```bash
 python -m unittest discover -s tests/unit -v
@@ -79,6 +83,10 @@ python -m unittest discover -s tests/ui -v
 ruff check --select E4,E7,E9,F app.py pid_simulator tests
 ```
 
+</details>
+
 ---
 
-**Author:** Idan Vimenetz — B.Sc. Student in Electrical & Electronics Engineering
+<div align="center">
+<sub>Built by <strong>Idan Vimenetz</strong> — B.Sc. Student in Electrical & Electronics Engineering</sub>
+</div>
