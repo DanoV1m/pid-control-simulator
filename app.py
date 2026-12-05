@@ -7,16 +7,21 @@ from scipy import signal
 from pid_simulator.components import render_glass_metric_cards, render_hero, render_math_cards
 from pid_simulator.engine import (
     analyze_poles,
+    auto_tune_pid,
     calculate_frequency_margins,
     calculate_step_metrics,
     compute_closed_loop_tf,
     dc_gain,
     generate_csv_data,
+    generate_matlab_script,
+    generate_python_script,
     is_proper_tf,
     nyquist_samples,
     parse_coefficients,
     root_locus_samples,
+    simulate_general_saturated_pid,
     simulate_saturated_pid,
+    sort_root_locus_branches,
 )
 from pid_simulator.i18n import PRESETS, TRANSLATIONS
 from pid_simulator.plots import (
@@ -87,11 +92,12 @@ def _cached_lti_simulation(
 @st.cache_data(show_spinner=False)
 def _cached_root_locus(
     l_num_tuple: Tuple[float, ...], l_den_tuple: Tuple[float, ...], max_gain: float
-) -> pd.DataFrame:
+):
     gains = np.concatenate(([0.0], np.geomspace(max_gain / 10000, max_gain, 250)))
     roots = root_locus_samples(np.array(l_num_tuple), np.array(l_den_tuple), gains)
+    branches = sort_root_locus_branches(roots)
     points = [(float(k), float(p.real), float(p.imag)) for k, group in zip(gains, roots) for p in group]
-    return pd.DataFrame(points, columns=["Gain", "Real", "Imaginary"])
+    return pd.DataFrame(points, columns=["Gain", "Real", "Imaginary"]), branches, gains
 
 
 @st.cache_data(show_spinner=False)
@@ -100,9 +106,30 @@ def _cached_nyquist(l_num_tuple: Tuple[float, ...], l_den_tuple: Tuple[float, ..
 
 
 @st.cache_data(show_spinner=False)
-def _cached_saturation(kp: float, ki: float, kd: float, tau: float, limit: float, duration: float):
+def _cached_saturation_first_order(kp: float, ki: float, kd: float, tau: float, limit: float, duration: float):
     tt, yy_no, _, ii_no = simulate_saturated_pid(kp, ki, kd, tau, limit, duration=duration, anti_windup=False)
     _, yy_aw, _, ii_aw = simulate_saturated_pid(kp, ki, kd, tau, limit, duration=duration, anti_windup=True)
+    return tt, yy_no, ii_no, yy_aw, ii_aw
+
+
+@st.cache_data(show_spinner=False)
+def _cached_saturation_general(
+    num_tuple: Tuple[float, ...],
+    den_tuple: Tuple[float, ...],
+    kp: float,
+    ki: float,
+    kd: float,
+    limit: float,
+    duration: float,
+):
+    num_arr = np.array(num_tuple, dtype=float)
+    den_arr = np.array(den_tuple, dtype=float)
+    tt, yy_no, _, ii_no = simulate_general_saturated_pid(
+        num_arr, den_arr, kp, ki, kd, limit, duration=duration, anti_windup=False
+    )
+    _, yy_aw, _, ii_aw = simulate_general_saturated_pid(
+        num_arr, den_arr, kp, ki, kd, limit, duration=duration, anti_windup=True
+    )
     return tt, yy_no, ii_no, yy_aw, ii_aw
 
 
@@ -113,6 +140,15 @@ def main() -> None:
         initial_sidebar_state="auto",
     )
     st.html(CUSTOM_CSS)
+
+    if "kp_slider" not in st.session_state:
+        st.session_state["kp_slider"] = 8.0
+    if "ki_slider" not in st.session_state:
+        st.session_state["ki_slider"] = 12.0
+    if "kd_slider" not in st.session_state:
+        st.session_state["kd_slider"] = 1.5
+    if "last_pid_mode" not in st.session_state:
+        st.session_state["last_pid_mode"] = "Full PID"
 
     with st.sidebar:
         st.html(
@@ -154,25 +190,50 @@ def main() -> None:
             horizontal=True,
         )
 
-        val_kp = 8.0
-        val_ki = 12.0 if pid_mode in ["Full PID", "PI (Kd = 0)"] else 0.0
-        val_kd = 1.5 if pid_mode in ["Full PID", "PD (Ki = 0)"] else 0.0
+        if pid_mode != st.session_state["last_pid_mode"]:
+            st.session_state["last_pid_mode"] = pid_mode
+            st.session_state["kp_slider"] = 8.0
+            st.session_state["ki_slider"] = 12.0 if pid_mode in ["Full PID", "PI (Kd = 0)"] else 0.0
+            st.session_state["kd_slider"] = 1.5 if pid_mode in ["Full PID", "PD (Ki = 0)"] else 0.0
 
-        kp = st.slider(t_dict["kp_label"], min_value=0.0, max_value=60.0, value=val_kp, step=0.1)
+        tune_method_map = {
+            "IMC (Smooth)": "imc_smooth",
+            "IMC (Fast)": "imc_fast",
+            "Ziegler-Nichols (Freq)": "zn_freq",
+        }
+        selected_tune = st.selectbox(t_dict["autotune_label"], list(tune_method_map.keys()))
+        autotune_clicked = st.button(t_dict["autotune_btn"], use_container_width=True)
+
+        if autotune_clicked:
+            tune_num = parse_coefficients(num_str)
+            tune_den = parse_coefficients(den_str)
+            if tune_num is not None and tune_den is not None:
+                try:
+                    t_kp, t_ki, t_kd = auto_tune_pid(
+                        tune_num, tune_den, method=tune_method_map[selected_tune]
+                    )
+                    st.session_state["kp_slider"] = t_kp
+                    st.session_state["ki_slider"] = t_ki if pid_mode in ["Full PID", "PI (Kd = 0)"] else 0.0
+                    st.session_state["kd_slider"] = t_kd if pid_mode in ["Full PID", "PD (Ki = 0)"] else 0.0
+                    st.success(f"{t_dict['autotune_ok']} Kp={t_kp}, Ki={st.session_state['ki_slider']}, Kd={st.session_state['kd_slider']}")
+                except ValueError as exc:
+                    st.warning(str(exc))
+
+        kp = st.slider(t_dict["kp_label"], min_value=0.0, max_value=60.0, step=0.1, key="kp_slider")
         ki = st.slider(
             t_dict["ki_label"],
             min_value=0.0,
             max_value=50.0,
-            value=val_ki,
             step=0.1,
+            key="ki_slider",
             disabled=(pid_mode in ["PD (Ki = 0)", "P-Only"]),
         )
         kd = st.slider(
             t_dict["kd_label"],
             min_value=0.0,
             max_value=20.0,
-            value=val_kd,
             step=0.05,
+            key="kd_slider",
             disabled=(pid_mode in ["PI (Kd = 0)", "P-Only"]),
         )
 
@@ -205,10 +266,13 @@ def main() -> None:
     if derivative_tau > 0.0:
         st.info(t_dict["info_deriv_filter"])
 
+    num_tuple = tuple(float(x) for x in num)
+    den_tuple = tuple(float(x) for x in den)
+
     try:
         sim = _cached_lti_simulation(
-            tuple(float(x) for x in num),
-            tuple(float(x) for x in den),
+            num_tuple,
+            den_tuple,
             kp,
             ki,
             kd,
@@ -251,13 +315,31 @@ def main() -> None:
             show_ol=show_ol_curve, lang=current_lang,
         )
         st.plotly_chart(fig_step, use_container_width=True)
-        csv_data = generate_csv_data(sim["t_axis"], sim["y_ol"], sim["y_cl"])
-        st.download_button(
-            label=t_dict["download_csv"],
-            data=csv_data,
-            file_name="pid_simulation_dataset.csv",
-            mime="text/csv",
-        )
+        dl1, dl2, dl3 = st.columns(3)
+        with dl1:
+            st.download_button(
+                label=t_dict["download_csv"],
+                data=generate_csv_data(sim["t_axis"], sim["y_ol"], sim["y_cl"]),
+                file_name="pid_simulation_dataset.csv",
+                mime="text/csv",
+                use_container_width=True,
+            )
+        with dl2:
+            st.download_button(
+                label=t_dict["download_matlab"],
+                data=generate_matlab_script(num, den, kp, ki, kd, derivative_tau, t_final),
+                file_name="pid_simulation.m",
+                mime="text/plain",
+                use_container_width=True,
+            )
+        with dl3:
+            st.download_button(
+                label=t_dict["download_python"],
+                data=generate_python_script(num, den, kp, ki, kd, derivative_tau, t_final),
+                file_name="pid_simulation.py",
+                mime="text/x-python",
+                use_container_width=True,
+            )
 
     with tab2:
         fig_pz = create_pole_zero_figure(
@@ -280,13 +362,16 @@ def main() -> None:
         st.caption(t_dict["rl_caption"])
         max_gain = st.number_input(t_dict["rl_max_gain"], min_value=0.01, max_value=1000.0, value=10.0)
         try:
-            df_rl = _cached_root_locus(
+            df_rl, branches, gains = _cached_root_locus(
                 tuple(float(x) for x in sim["l_num"]),
                 tuple(float(x) for x in sim["l_den"]),
                 max_gain,
             )
             if not df_rl.empty:
-                st.plotly_chart(create_root_locus_figure(df_rl, lang=current_lang), use_container_width=True)
+                st.plotly_chart(
+                    create_root_locus_figure(df_rl, branches=branches, gains=gains, lang=current_lang),
+                    use_container_width=True,
+                )
             else:
                 st.info(t_dict["rl_empty"])
         except ValueError as exc:
@@ -302,11 +387,20 @@ def main() -> None:
 
     with tab7:
         st.caption(t_dict["sat_caption"])
-        tau = st.number_input(t_dict["sat_tau"], min_value=0.1, max_value=20.0, value=1.0)
-        actuator_limit = st.number_input(t_dict["sat_limit"], min_value=0.1, max_value=10.0, value=0.8)
-        tt, yy_no, ii_no, yy_aw, ii_aw = _cached_saturation(
-            kp, ki, kd, tau, actuator_limit, max(0.1, t_final)
+        sat_mode = st.selectbox(
+            t_dict["sat_model_select"],
+            [t_dict["sat_model_selected"], t_dict["sat_model_first_order"]],
         )
+        actuator_limit = st.number_input(t_dict["sat_limit"], min_value=0.1, max_value=50.0, value=2.0)
+        if sat_mode == t_dict["sat_model_selected"]:
+            tt, yy_no, ii_no, yy_aw, ii_aw = _cached_saturation_general(
+                num_tuple, den_tuple, kp, ki, kd, actuator_limit, max(0.1, t_final)
+            )
+        else:
+            tau = st.number_input(t_dict["sat_tau"], min_value=0.1, max_value=20.0, value=1.0)
+            tt, yy_no, ii_no, yy_aw, ii_aw = _cached_saturation_first_order(
+                kp, ki, kd, tau, actuator_limit, max(0.1, t_final)
+            )
         fig_out, fig_int = create_saturation_figures(tt, yy_no, ii_no, yy_aw, ii_aw, lang=current_lang)
         st.plotly_chart(fig_out, use_container_width=True)
         st.plotly_chart(fig_int, use_container_width=True)

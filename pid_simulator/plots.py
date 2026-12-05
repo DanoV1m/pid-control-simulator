@@ -339,17 +339,52 @@ def create_bode_figure(
     return fig
 
 
-def create_root_locus_figure(df: pd.DataFrame, lang: str = "en") -> go.Figure:
-    """Builds a dark cyber themed Root Locus scatter plot."""
+def create_root_locus_figure(
+    df: pd.DataFrame,
+    branches: Optional[np.ndarray] = None,
+    gains: Optional[np.ndarray] = None,
+    lang: str = "en",
+) -> go.Figure:
+    """Builds a dark cyber themed Root Locus plot with connected branches when available."""
     t_dict = TRANSLATIONS[lang]
-    fig = px.scatter(
-        df,
-        x="Real",
-        y="Imaginary",
-        color="Gain",
-        hover_data=["Gain"],
-        color_continuous_scale="Tealgrn",
-    )
+    palette = ["#00D2FF", "#10B981", "#F59E0B", "#A78BFA", "#F472B6", "#38BDF8"]
+
+    if branches is not None and gains is not None:
+        fig = go.Figure()
+        for b_idx in range(branches.shape[1]):
+            color = palette[b_idx % len(palette)]
+            pts = branches[:, b_idx]
+            fig.add_trace(
+                go.Scatter(
+                    x=pts.real,
+                    y=pts.imag,
+                    mode="lines",
+                    name=f"Branch {b_idx + 1}",
+                    line=dict(color=color, width=2.4),
+                    customdata=gains,
+                    hovertemplate="<b>σ:</b> %{x:.3f}, <b>jω:</b> %{y:.3f}<br>k=%{customdata:.3f}<extra></extra>",
+                )
+            )
+        fig.add_trace(
+            go.Scatter(
+                x=branches[0].real,
+                y=branches[0].imag,
+                mode="markers",
+                name="k = 0 (Open-Loop Poles)",
+                marker=dict(symbol="x", size=10, color="#F8FAFC"),
+                hoverinfo="skip",
+            )
+        )
+    else:
+        fig = px.scatter(
+            df,
+            x="Real",
+            y="Imaginary",
+            color="Gain",
+            hover_data=["Gain"],
+            color_continuous_scale="Tealgrn",
+        )
+
     fig.add_vline(x=0, line=dict(color="#EF4444", width=1.5, dash="dash"))
     apply_cyber_theme(fig, title=t_dict["rl_title"], height=460)
     fig.update_xaxes(title_text=t_dict["real_axis"])

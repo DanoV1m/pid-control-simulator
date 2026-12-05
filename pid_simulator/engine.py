@@ -1,6 +1,6 @@
 from typing import Dict, List, Optional, Tuple
 import numpy as np
-from scipy import signal
+from scipy import optimize, signal
 
 MAX_POLY_DEGREE = 20
 
@@ -70,13 +70,10 @@ def compute_closed_loop_tf(
     has_d = abs(kd) >= 1e-12
 
     if derivative_tau > 0.0 and has_d:
-        # C(s) = Kp + Ki/s + Kd*s/(tau*s + 1)
         if not has_i:
-            # (Kp*(tau*s + 1) + Kd*s) / (tau*s + 1)
             c_num = np.array([kp * derivative_tau + kd, kp], dtype=float)
             c_den = np.array([derivative_tau, 1.0], dtype=float)
         else:
-            # ((Kp*s + Ki)*(tau*s + 1) + Kd*s^2) / (s*(tau*s + 1))
             c_num = np.array(
                 [kp * derivative_tau + kd, kp + ki * derivative_tau, ki],
                 dtype=float,
@@ -203,11 +200,7 @@ def _frequency_bounds(l_sys: signal.TransferFunction) -> Tuple[float, float]:
 
 
 def calculate_frequency_margins(l_sys: signal.TransferFunction) -> Dict[str, Optional[float]]:
-    """Estimate the closest-to-zero signed margins at sampled crossings.
-
-    Uses adaptive logarithmic-frequency interpolation; tangencies and crossings
-    outside [1e-6, 1e6] rad/s are not guaranteed.
-    """
+    """Estimate the closest-to-zero signed margins at sampled crossings."""
     empty: Dict[str, Optional[float]] = {"pm": None, "w_gc": None, "gm": None, "w_pc": None}
     try:
         min_exp, max_exp = _frequency_bounds(l_sys)
@@ -263,6 +256,28 @@ def root_locus_samples(num: np.ndarray, den: np.ndarray, gains) -> List[np.ndarr
     return result
 
 
+def sort_root_locus_branches(roots_list: List[np.ndarray]) -> Optional[np.ndarray]:
+    """Connects root locus samples into continuous branches using linear sum assignment.
+
+    Returns an array of shape ``(n_gains, n_branches)`` when all samples share the same
+    pole count, or ``None`` if the polynomial degree changes across gains.
+    """
+    if not roots_list:
+        return None
+    n_branches = len(roots_list[0])
+    if n_branches == 0 or any(len(r) != n_branches for r in roots_list):
+        return None
+    ordered = np.zeros((len(roots_list), n_branches), dtype=complex)
+    ordered[0] = np.sort_complex(roots_list[0])
+    for i in range(1, len(roots_list)):
+        prev = ordered[i - 1]
+        curr = roots_list[i]
+        cost = np.abs(prev[:, None] - curr[None, :])
+        _, col_ind = optimize.linear_sum_assignment(cost)
+        ordered[i] = curr[col_ind]
+    return ordered
+
+
 def nyquist_samples(num: np.ndarray, den: np.ndarray, omega) -> Tuple[np.ndarray, np.ndarray]:
     """Sample L(jw) and conjugate mirror; not a full Nyquist contour."""
     omega = np.asarray(omega, dtype=float)
@@ -285,10 +300,7 @@ def simulate_saturated_pid(
     anti_windup: bool = True,
     reference: float = 1.0,
 ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """Discrete PID on a unit-gain first-order plant; derivative on measurement.
-
-    Exact zero-order-hold plant update, rectangular integral, conditional integration.
-    """
+    """Discrete PID on a unit-gain first-order plant; derivative on measurement."""
     if not np.all(np.isfinite([kp, ki, kd, tau, limit, dt, duration, reference])):
         raise ValueError("All parameters must be finite")
     if min(kp, ki, kd) < 0 or min(tau, limit, dt, duration) <= 0 or duration / dt > 200000:
@@ -311,6 +323,140 @@ def simulate_saturated_pid(
         if i + 1 < len(t):
             y[i + 1] = decay * y[i] + (1 - decay) * u[i]
     return t, y, u, integ
+
+
+def simulate_general_saturated_pid(
+    num: np.ndarray,
+    den: np.ndarray,
+    kp: float,
+    ki: float,
+    kd: float,
+    limit: float,
+    dt: float = 0.01,
+    duration: float = 10.0,
+    anti_windup: bool = True,
+    reference: float = 1.0,
+    derivative_tau: float = 0.02,
+) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Discrete ZOH state-space PID simulation with actuator saturation for any proper plant."""
+    if not is_proper_tf(num, den):
+        raise ValueError("Plant must be proper")
+    if not np.all(np.isfinite([kp, ki, kd, limit, dt, duration, reference, derivative_tau])):
+        raise ValueError("All parameters must be finite")
+    if min(kp, ki, kd, derivative_tau) < 0 or min(limit, dt, duration) <= 0 or duration / dt > 200000:
+        raise ValueError("Invalid simulation parameters")
+
+    A, B, C, D = signal.tf2ss(num, den)
+    Ad, Bd, Cd, Dd, _ = signal.cont2discrete((A, B, C, D), dt, method="zoh")
+
+    t = np.arange(int(np.floor(duration / dt)) + 1) * dt
+    y = np.zeros_like(t)
+    u = np.zeros_like(t)
+    integ = np.zeros_like(t)
+
+    n_states = Ad.shape[0]
+    x = np.zeros((n_states, 1), dtype=float)
+    integral = 0.0
+    prev_y = 0.0
+    d_filt = 0.0
+    alpha_d = dt / (derivative_tau + dt) if derivative_tau > 0 else 1.0
+
+    for i in range(len(t)):
+        y_curr = float((Cd @ x)[0, 0])
+        y[i] = y_curr
+        error = reference - y_curr
+        raw_deriv = -(y_curr - prev_y) / dt
+        d_filt = d_filt + alpha_d * (raw_deriv - d_filt)
+
+        candidate = integral + error * dt
+        raw_u = kp * error + ki * candidate + kd * d_filt
+        if not anti_windup or abs(raw_u) <= limit or (raw_u > limit and error < 0) or (raw_u < -limit and error > 0):
+            integral = candidate
+
+        u_sat = float(np.clip(kp * error + ki * integral + kd * d_filt, -limit, limit))
+        # Account for direct feedthrough Dd if biproper
+        if abs(float(Dd[0, 0])) > 1e-12:
+            y[i] = y_curr + float(Dd[0, 0]) * u_sat
+        u[i] = u_sat
+        integ[i] = integral
+        prev_y = y[i]
+
+        if i + 1 < len(t):
+            x = Ad @ x + Bd * u_sat
+
+    return t, y, u, integ
+
+
+def auto_tune_pid(
+    num: np.ndarray,
+    den: np.ndarray,
+    method: str = "imc_smooth",
+) -> Tuple[float, float, float]:
+    """Computes analytical PID gains for an open-loop stable proper plant.
+
+    Supports:
+      - ``imc_smooth``: IMC / Skogestad FOPDT tuning with conservative closed-loop time constant.
+      - ``imc_fast``: IMC / Skogestad FOPDT tuning with faster response.
+      - ``zn_freq``: Ziegler-Nichols ultimate-gain method using phase crossover margin.
+    """
+    if not is_proper_tf(num, den):
+        raise ValueError("Plant must be proper for auto-tuning")
+    poles = np.roots(den)
+    if not np.all(np.real(poles) < 0.0):
+        raise ValueError("Auto-tuning requires an open-loop stable plant (all poles in LHP)")
+
+    k_dc = dc_gain(num, den)
+    if k_dc is None or abs(k_dc) < 1e-9:
+        raise ValueError("Plant must have non-zero finite DC gain for auto-tuning")
+
+    if method == "zn_freq":
+        ol_sys = signal.TransferFunction(num, den)
+        margins = calculate_frequency_margins(ol_sys)
+        if margins["gm"] is None or margins["w_pc"] is None or margins["gm"] <= 0:
+            raise ValueError("Ziegler-Nichols requires a positive phase-crossover gain margin")
+        ku = 10.0 ** (margins["gm"] / 20.0)
+        tu = 2.0 * np.pi / margins["w_pc"]
+        kp = 0.6 * ku
+        ki = 1.2 * ku / tu
+        kd = 0.075 * ku * tu
+    elif method in ("imc_smooth", "imc_fast"):
+        slowest = float(np.max(np.abs(np.real(poles))))
+        min_real = float(np.min(np.abs(np.real(poles))))
+        horizon = max(5.0, min(120.0, 12.0 / max(min_real, 0.05)))
+        t_ax = np.linspace(0.0, horizon, 2000)
+        _, y_step = signal.step(signal.TransferFunction(num, den), T=t_ax)
+        y_norm = y_step / k_dc
+        idx_28 = np.where(y_norm >= 0.283)[0]
+        idx_63 = np.where(y_norm >= 0.632)[0]
+        if len(idx_28) == 0 or len(idx_63) == 0:
+            tau_est = max(0.2, 1.0 / max(slowest, 0.1))
+            theta_est = 0.0
+        else:
+            t28 = float(t_ax[idx_28[0]])
+            t63 = float(t_ax[idx_63[0]])
+            tau_est = max(0.05, 1.5 * (t63 - t28))
+            theta_est = max(0.0, t63 - tau_est)
+
+        if method == "imc_fast":
+            tau_c = max(0.25 * tau_est, theta_est, 0.1)
+        else:
+            tau_c = max(0.75 * tau_est, 2.0 * theta_est, 0.2)
+
+        sign_k = 1.0 if k_dc > 0 else -1.0
+        if k_dc < 0:
+            raise ValueError("Auto-tuning sliders require positive-gain plants (Kp, Ki, Kd >= 0)")
+        kp = sign_k * (tau_est + 0.5 * theta_est) / (k_dc * (tau_c + 0.5 * theta_est))
+        ti = min(tau_est + 0.5 * theta_est, 4.0 * (tau_c + theta_est))
+        ki = kp / max(ti, 1e-4)
+        kd = kp * (tau_est * theta_est) / max(2.0 * tau_est + theta_est, 1e-4) if theta_est > 1e-4 else 0.0
+    else:
+        raise ValueError(f"Unknown auto-tuning method: {method}")
+
+    return (
+        float(np.clip(round(kp, 2), 0.0, 60.0)),
+        float(np.clip(round(ki, 2), 0.0, 50.0)),
+        float(np.clip(round(kd, 2), 0.0, 20.0)),
+    )
 
 
 def analyze_poles(poles: np.ndarray, labels: Optional[Dict[str, str]] = None) -> List[Dict[str, str]]:
@@ -363,3 +509,66 @@ def generate_csv_data(
     error = setpoint - y_cl
     rows = [f"{t[i]:.4f},{y_ol[i]:.6f},{y_cl[i]:.6f},{error[i]:.6f}" for i in range(len(t))]
     return header + "\n".join(rows)
+
+
+def generate_matlab_script(
+    num: np.ndarray,
+    den: np.ndarray,
+    kp: float,
+    ki: float,
+    kd: float,
+    derivative_tau: float,
+    t_final: float,
+) -> str:
+    """Generates a self-contained MATLAB script reproducing the simulated control loop."""
+    num_str = " ".join(f"{x:g}" for x in num)
+    den_str = " ".join(f"{x:g}" for x in den)
+    tf_filter = f", {derivative_tau:g}" if derivative_tau > 0.0 else ""
+    return (
+        "% Auto-generated by Precision Control Systems & PID Simulator\n"
+        f"num = [{num_str}];\n"
+        f"den = [{den_str}];\n"
+        "G = tf(num, den);\n"
+        f"C = pid({kp:g}, {ki:g}, {kd:g}{tf_filter});\n"
+        "L = C * G;\n"
+        "T = feedback(L, 1);\n\n"
+        f"t = linspace(0, {t_final:g}, 1400);\n"
+        "figure; step(G, T, t); grid on; legend('Open-Loop G(s)', 'Closed-Loop T(s)');\n"
+        "figure; margin(L); grid on;\n"
+        "figure; pzmap(T); grid on;\n"
+    )
+
+
+def generate_python_script(
+    num: np.ndarray,
+    den: np.ndarray,
+    kp: float,
+    ki: float,
+    kd: float,
+    derivative_tau: float,
+    t_final: float,
+) -> str:
+    """Generates a self-contained Python/SciPy script reproducing the simulated control loop."""
+    num_list = [float(x) for x in num]
+    den_list = [float(x) for x in den]
+    return (
+        "# Auto-generated by Precision Control Systems & PID Simulator\n"
+        "import numpy as np\n"
+        "from scipy import signal\n"
+        "import matplotlib.pyplot as plt\n\n"
+        f"num = np.array({num_list})\n"
+        f"den = np.array({den_list})\n"
+        f"kp, ki, kd, tau_f = {kp:g}, {ki:g}, {kd:g}, {derivative_tau:g}\n\n"
+        "c_num = np.array([kp * tau_f + kd, kp + ki * tau_f, ki]) if tau_f > 0 else np.array([kd, kp, ki])\n"
+        "c_den = np.array([tau_f, 1.0, 0.0]) if tau_f > 0 else np.array([1.0, 0.0])\n"
+        "if abs(ki) < 1e-12 and tau_f == 0:\n"
+        "    c_num, c_den = np.array([kd, kp]), np.array([1.0])\n"
+        "l_num, l_den = np.polymul(c_num, num), np.polymul(c_den, den)\n"
+        "cl_num, cl_den = l_num, np.polyadd(l_den, l_num)\n\n"
+        f"t = np.linspace(0, {t_final:g}, 1400)\n"
+        "_, y_ol = signal.step(signal.TransferFunction(num, den), T=t)\n"
+        "_, y_cl = signal.step(signal.TransferFunction(cl_num, cl_den), T=t)\n"
+        "plt.plot(t, y_ol, '--', label='Open-Loop G(s)')\n"
+        "plt.plot(t, y_cl, label='Closed-Loop T(s)')\n"
+        "plt.grid(True); plt.legend(); plt.xlabel('Time [s]'); plt.ylabel('y(t)'); plt.show()\n"
+    )
