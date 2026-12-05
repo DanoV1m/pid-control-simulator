@@ -3,7 +3,7 @@ import streamlit as st
 
 CUSTOM_CSS = """
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;500;600;700;800&family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
 
 html, body, [class*="css"] {
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -363,6 +363,9 @@ html, body, [class*="css"] {
 
 RTL_CSS = """
 <style>
+html, body, [class*="css"], .hero-container, .hero-title, .hero-subtitle, .metrics-grid, .metric-title, .metric-subtext, .math-card, [data-testid="stMarkdownContainer"], [data-testid="stCaptionContainer"] {
+    font-family: 'Heebo', 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important;
+}
 .hero-container, .metrics-grid, .math-card, [data-testid="stMarkdownContainer"], [data-testid="stCaptionContainer"] {
     direction: rtl;
     text-align: right;
